@@ -9,22 +9,21 @@ from healing_e2e.schemas import GeneratedTest
 class LLMClient:
     def __init__(
         self,
-        api_key: str = config.LLM_API_KEY,
-        base_url: str | None = config.LLM_BASE_URL,
-        model: str = config.MODEL_NAME,
+        api_key: str | None = None,
+        base_url: str | None = None,
+        model: str | None = None,
+        timeout: float = 60.0,
     ) -> None:
-        self.api_key = api_key
-        self.base_url = base_url
-        self.model = model
+        self.api_key = config.LLM_API_KEY if api_key is None else api_key
+        self.base_url = config.LLM_BASE_URL if base_url is None else base_url
+        self.model = config.MODEL_NAME if model is None else model
+        self.timeout = timeout
 
-    def generate_test(self, scenario: str, last_error: str | None = None) -> str:
-        if not self.api_key:
-            return self._fallback_test(scenario, last_error)
-
+    def generate_test(self, scenario: str, url: str, last_error: str | None = None) -> str:
         prompt = (
             "Write a pytest test using playwright.sync_api: call sync_playwright() "
             "inside a plain test function, without the pytest-playwright plugin. "
-            f"Scenario: {scenario}. "
+            f"Scenario: {scenario}. Target URL: {url}. "
             "Return only Python code, no markdown fences, no explanations."
         )
         if last_error:
@@ -33,7 +32,7 @@ class LLMClient:
                 "Fix the test."
             )
 
-        client = OpenAI(api_key=self.api_key, base_url=self.base_url)
+        client = OpenAI(api_key=self.api_key, base_url=self.base_url, timeout=self.timeout)
         response = client.chat.completions.create(
             model=self.model,
             messages=[{"role": "user", "content": prompt}],
@@ -44,10 +43,11 @@ class LLMClient:
             code = re.sub(r"\n?```$", "", code)
         return GeneratedTest(code=code).code
 
-    @staticmethod
-    def _fallback_test(scenario: str, last_error: str | None) -> str:
-        match = re.search(r"https?://[^\s\"']+", scenario)
-        url = match.group(0) if match else "about:blank"
+
+class FallbackGenerator:
+    """Deterministic offline generator for demos without an API key."""
+
+    def generate_test(self, scenario: str, url: str, last_error: str | None = None) -> str:
         expected_title = "Example Domain" if last_error else "WRONG TITLE"
         return f'''from playwright.sync_api import sync_playwright
 

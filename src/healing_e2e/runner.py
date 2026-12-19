@@ -10,7 +10,11 @@ class TestRunner:
     def __init__(self, test_path: Path = Path("tests/test_generated.py")) -> None:
         self.test_path = test_path
 
-    def run(self, run_dir: Path, attempt: int) -> tuple[bool, str]:
+    def write_test(self, code: str) -> None:
+        self.test_path.parent.mkdir(parents=True, exist_ok=True)
+        self.test_path.write_text(code, encoding="utf-8")
+
+    def run(self, log_path: Path) -> tuple[bool, str]:
         result = subprocess.run(
             [sys.executable, "-m", "pytest", str(self.test_path), "-q"],
             capture_output=True,
@@ -18,5 +22,5 @@ class TestRunner:
             check=False,
         )
         output = result.stdout + result.stderr
-        (run_dir / f"attempt_{attempt}.log").write_text(output, encoding="utf-8")
+        log_path.write_text(output, encoding="utf-8")
         return result.returncode == 0, output
